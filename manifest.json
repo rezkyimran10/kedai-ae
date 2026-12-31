@@ -1,0 +1,26 @@
+{
+  "name": "Daftar Harga Kedai AE",
+  "short_name": "Kedai AE",
+  "description": "Aplikasi cek harga, scan barcode, dan kelola daftar produk Kedai AE.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f6f3",
+  "theme_color": "#13422e",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

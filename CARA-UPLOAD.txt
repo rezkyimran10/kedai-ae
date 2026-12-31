@@ -1,0 +1,22 @@
+PANDUAN PASANG PWA - DAFTAR HARGA KEDAI AE
+========================================
+
+1. Sebelum unggah, ubah PIN 6 digit di file index.html pada baris:
+   const PIN_AKSES = "123456";
+
+2. Ekstrak semua file ini ke folder utama (htdocs / public_html) hosting kamu:
+   - index.html
+   - manifest.json
+   - sw.js
+   - icon-192.png
+   - icon-512.png
+
+3. Buka https://kedaiae.42web.io SEKALI saat internet aktif agar tampilan,
+   library scanner, dan data barang tersimpan di cache HP.
+
+4. Pasang ke layar utama HP (seperti aplikasi):
+   - Android (Chrome): Ketuk menu titik tiga (⋮) -> "Instal aplikasi" / "Tambahkan ke layar utama".
+   - iPhone (Safari): Ketuk ikon Bagikan -> "Tambah ke Layar Utama".
+
+5. (Opsional) Jika nanti ingin dijadikan file .apk Android, buka https://www.pwabuilder.com
+   lalu masukkan alamat https://kedaiae.42web.io.
