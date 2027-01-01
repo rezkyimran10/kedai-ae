@@ -1871,6 +1871,7 @@
       <button class="btn btn-primary" id="btnSalinStruk" type="button">Salin Struk</button>
       <button class="btn btn-secondary" id="btnTutupStruk" type="button">Tutup</button>
     </div>
+    <button class="btn btn-danger-outline" id="btnHapusStrukTx" type="button" style="margin-top:8px;display:none;">Hapus Transaksi Ini</button>
   </div>
 </div>
 
@@ -1883,6 +1884,22 @@
       <button class="btn btn-primary" id="btnDupPerbarui" type="button">Tetap Perbarui Data</button>
       <button class="btn btn-secondary" id="btnDupMuat" type="button">Muat Data Lama untuk Diedit</button>
       <button class="btn btn-danger-outline" id="btnDupBatal" type="button">Kembali / Edit Ulang</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Konfirmasi Hapus Transaksi -->
+<div class="modal-overlay" id="modalHapusTx" role="dialog" aria-modal="true" aria-labelledby="hapusTxJudul">
+  <div class="modal-box" style="max-width:380px;">
+    <h4 id="hapusTxJudul">Hapus Transaksi?</h4>
+    <p id="hapusTxTeks">Transaksi akan dihapus dari riwayat &amp; omzet di semua perangkat.</p>
+    <label class="check-row" style="margin-bottom:4px;">
+      <input type="checkbox" id="chkKembalikanStok" checked>
+      <span>Kembalikan stok produk yang terjual</span>
+    </label>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnBatalHapusTx" type="button">Batal</button>
+      <button class="btn btn-danger" id="btnKonfirmasiHapusTx" type="button">Hapus</button>
     </div>
   </div>
 </div>
@@ -3153,6 +3170,12 @@
   const modalStrukEl = document.getElementById('modalStruk');
   const strukIsiEl = document.getElementById('strukIsi');
   let strukTerakhirText = '';
+  let strukTxAktif = null;
+  let txHapusTertunda = null;
+  const btnHapusStrukTxEl = document.getElementById('btnHapusStrukTx');
+  const modalHapusTxEl = document.getElementById('modalHapusTx');
+  const hapusTxTeksEl = document.getElementById('hapusTxTeks');
+  const chkKembalikanStokEl = document.getElementById('chkKembalikanStok');
 
   function hitungTotalKeranjang() {
     return keranjang.reduce((sum, item) => sum + (Number(item.harga) * Number(item.qty)), 0);
@@ -3412,10 +3435,61 @@
   }
 
   function bukaModalStruk(tx) {
+    strukTxAktif = tx;
     strukTerakhirText = formatStruk(tx);
     strukIsiEl.textContent = strukTerakhirText;
+    btnHapusStrukTxEl.style.display = tx && tx.id ? 'inline-flex' : 'none';
     modalStrukEl.classList.add('open');
   }
+
+  function bukaModalHapusTx(tx) {
+    if (!tx || !tx.id) return;
+    txHapusTertunda = tx;
+    const cust = tx.customer && tx.customer !== 'Umum' ? tx.customer : 'Umum';
+    hapusTxTeksEl.textContent = `Hapus transaksi ${cust} sebesar ${formatRupiah(tx.total)} dari riwayat & omzet?`;
+    chkKembalikanStokEl.checked = true;
+    modalHapusTxEl.classList.add('open');
+  }
+
+  function tutupModalHapusTx() {
+    txHapusTertunda = null;
+    modalHapusTxEl.classList.remove('open');
+  }
+
+  btnHapusStrukTxEl.addEventListener('click', () => {
+    if (!strukTxAktif) return;
+    const target = strukTxAktif;
+    modalStrukEl.classList.remove('open');
+    bukaModalHapusTx(target);
+  });
+
+  document.getElementById('btnBatalHapusTx').addEventListener('click', tutupModalHapusTx);
+  modalHapusTxEl.addEventListener('click', (e) => {
+    if (e.target === modalHapusTxEl) tutupModalHapusTx();
+  });
+
+  document.getElementById('btnKonfirmasiHapusTx').addEventListener('click', async () => {
+    if (!txHapusTertunda) return;
+    const tx = txHapusTertunda;
+    const restoreStock = chkKembalikanStokEl.checked;
+    tutupModalHapusTx();
+    try {
+      await deleteDoc(doc(db, "riwayat_kasir", tx.id));
+      if (restoreStock && Array.isArray(tx.items)) {
+        for (const it of tx.items) {
+          if (it.manual) continue;
+          const barang = daftarBarang.find(b => b.id === it.id);
+          if (barang && barang.stok !== undefined && barang.stok !== null && barang.stok !== '') {
+            const stokBaru = Number(barang.stok) + Number(it.qty || 0);
+            await updateDoc(doc(db, "barang_warung", barang.id), { stok: stokBaru, waktu: Date.now() });
+          }
+        }
+      }
+      tampilToast('Transaksi berhasil dihapus.', 'success');
+    } catch (e) {
+      tampilToast('Gagal menghapus transaksi: ' + e.message, 'error');
+    }
+  });
 
   document.getElementById('btnTutupStruk').addEventListener('click', () => {
     modalStrukEl.classList.remove('open');
@@ -3480,7 +3554,8 @@
 
     btnSelesaiBayarEl.disabled = true;
     try {
-      await addDoc(txCol, txData);
+      const txRef = await addDoc(txCol, txData);
+      txData.id = txRef.id;
       if (chkKurangiStokEl.checked) {
         for (const it of keranjang) {
           if (it.manual) continue;
@@ -3561,12 +3636,29 @@
       left.appendChild(title);
       left.appendChild(meta);
 
+      const rightWrap = document.createElement('div');
+      rightWrap.style.display = 'flex';
+      rightWrap.style.alignItems = 'center';
+      rightWrap.style.gap = '8px';
+
       const right = document.createElement('div');
       right.className = 'tx-total';
       right.textContent = formatRupiah(tx.total);
 
+      const btnDelTx = document.createElement('button');
+      btnDelTx.type = 'button';
+      btnDelTx.className = 'btn btn-danger-outline btn-sm';
+      btnDelTx.textContent = 'Hapus';
+      btnDelTx.addEventListener('click', (e) => {
+        e.stopPropagation();
+        bukaModalHapusTx(tx);
+      });
+
+      rightWrap.appendChild(right);
+      rightWrap.appendChild(btnDelTx);
+
       row.appendChild(left);
-      row.appendChild(right);
+      row.appendChild(rightWrap);
       row.addEventListener('click', () => bukaModalStruk(tx));
       wrap.appendChild(row);
     });
