@@ -2822,9 +2822,16 @@
         }
       };
 
-      // Pindai seluruh layar (tanpa kotak qrbox sempit) + minta resolusi HD agar akurat di iPhone
+      // Kotak bidik responsif: cukup lebar untuk barcode batang & cukup tinggi untuk QR code
+      const qrboxFn = (viewfinderWidth, viewfinderHeight) => {
+        const width = Math.max(190, Math.min(320, Math.floor(viewfinderWidth * 0.82)));
+        const height = Math.max(140, Math.min(230, Math.floor(viewfinderHeight * 0.62)));
+        return { width, height };
+      };
+
       const scanConfigHD = {
         fps: 15,
+        qrbox: qrboxFn,
         disableFlip: false,
         videoConstraints: {
           facingMode: { ideal: "environment" },
@@ -2832,7 +2839,7 @@
           height: { ideal: 720 }
         }
       };
-      const scanConfigBasic = { fps: 12, disableFlip: false };
+      const scanConfigBasic = { fps: 12, qrbox: qrboxFn, disableFlip: false };
 
       try {
         await html5QrCode.start({ facingMode: "environment" }, scanConfigHD, onScanSuccess);
