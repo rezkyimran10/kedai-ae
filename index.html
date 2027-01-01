@@ -403,7 +403,9 @@
       margin: 8px 0 0;
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
-      overflow: hidden;
+      overflow-x: hidden;
+      overflow-y: auto;
+      max-height: 230px;
     }
     .quick-list:empty { display: none; }
     .quick-list li {
@@ -1564,7 +1566,7 @@
           <div class="row-2">
             <div class="field" style="margin-bottom:8px;">
               <label for="manualHarga">Harga (Rp)</label>
-              <input class="mono" type="number" id="manualHarga" inputmode="numeric" min="0" placeholder="2000">
+              <input class="mono" type="text" id="manualHarga" inputmode="numeric" autocomplete="off" placeholder="2.000">
             </div>
             <div class="field" style="margin-bottom:8px;">
               <label for="manualQty">Jumlah</label>
@@ -1601,7 +1603,7 @@
 
         <div class="field">
           <label for="kasirBayar">Uang Diterima (Rp)</label>
-          <input class="mono" type="number" id="kasirBayar" inputmode="numeric" min="0" placeholder="Masukkan nominal uang">
+          <input class="mono" type="text" id="kasirBayar" inputmode="numeric" autocomplete="off" placeholder="Masukkan nominal uang">
         </div>
         <div class="quick-cash" id="quickCash">
           <button class="cash-chip" type="button" data-cash="pas">Uang Pas</button>
@@ -1685,11 +1687,11 @@
         <div class="row-2">
           <div class="field">
             <label for="inputHarga">Harga Jual (Rp)</label>
-            <input class="mono" type="number" id="inputHarga" inputmode="numeric" min="0" placeholder="3500">
+            <input class="mono" type="text" id="inputHarga" inputmode="numeric" autocomplete="off" placeholder="3.500">
           </div>
           <div class="field">
             <label for="inputModal">Harga Modal <span class="opt">(opsional)</span></label>
-            <input class="mono" type="number" id="inputModal" inputmode="numeric" min="0" placeholder="3000">
+            <input class="mono" type="text" id="inputModal" inputmode="numeric" autocomplete="off" placeholder="">
           </div>
         </div>
         <div class="margin-bar" id="marginPreview"></div>
@@ -1697,7 +1699,7 @@
         <div class="row-2">
           <div class="field">
             <label for="inputStok">Stok <span class="opt">(opsional)</span></label>
-            <input class="mono" type="number" id="inputStok" inputmode="numeric" min="0" placeholder="24">
+            <input class="mono" type="number" id="inputStok" inputmode="numeric" min="0" placeholder="">
           </div>
           <div class="field">
             <label for="inputSatuan">Satuan</label>
@@ -1736,7 +1738,7 @@
           <textarea id="inputCatatan" placeholder="Contoh: Simpan di kulkas, distributor, atau promo grosir"></textarea>
         </div>
 
-        <button class="btn btn-primary" id="btnSimpan" type="button">Simpan ke Cloud</button>
+        <button class="btn btn-primary" id="btnSimpan" type="button">Simpan</button>
       </div>
 
       <aside class="panel">
@@ -1863,6 +1865,19 @@
   </div>
 </div>
 
+<!-- Modal Konfirmasi Barcode Sudah Ada -->
+<div class="modal-overlay" id="modalDuplikat" role="dialog" aria-modal="true" aria-labelledby="dupJudul">
+  <div class="modal-box" style="max-width:400px;">
+    <h4 id="dupJudul">Barcode Sudah Terdaftar</h4>
+    <p id="dupTeks"></p>
+    <div style="display:grid;gap:8px;margin-top:12px;">
+      <button class="btn btn-primary" id="btnDupPerbarui" type="button">Tetap Perbarui Data</button>
+      <button class="btn btn-secondary" id="btnDupMuat" type="button">Muat Data Lama untuk Diedit</button>
+      <button class="btn btn-danger-outline" id="btnDupBatal" type="button">Kembali / Edit Ulang</button>
+    </div>
+  </div>
+</div>
+
 <!-- Modal Konfirmasi Hapus -->
 <div class="modal-overlay" id="modalHapus" role="dialog" aria-modal="true" aria-labelledby="modalHapusJudul">
   <div class="modal-box" style="max-width:360px;">
@@ -1972,6 +1987,34 @@
 
   function formatRupiah(angka) {
     return 'Rp ' + Number(angka || 0).toLocaleString('id-ID');
+  }
+
+  function angkaSaja(str) {
+    return String(str ?? '').replace(/[^0-9]/g, '');
+  }
+
+  function parseRibuan(str) {
+    const clean = angkaSaja(str);
+    return clean === '' ? '' : Number(clean);
+  }
+
+  function formatTitik(val) {
+    const clean = angkaSaja(val);
+    if (clean === '') return '';
+    return Number(clean).toLocaleString('id-ID');
+  }
+
+  function pasangFormatRibuan(el) {
+    el.addEventListener('input', () => {
+      const clean = angkaSaja(el.value);
+      el.value = clean === '' ? '' : Number(clean).toLocaleString('id-ID');
+    });
+  }
+
+  function urutAbjad(arr) {
+    return [...arr].sort((a, b) =>
+      String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' })
+    );
   }
 
   function formatWaktu(ts) {
@@ -2090,7 +2133,7 @@
   enableIndexedDbPersistence(db).catch(() => {});
 
   // Ganti angka PIN di bawah ini sesuai keinginan (harus 6 digit)
-  const PIN_AKSES = "123456";
+  const PIN_AKSES = "081266";
   const STORAGE_PIN_KEY = "kedaiae_pin_session_v1";
 
   const pinScreenEl = document.getElementById('pinScreen');
@@ -2115,7 +2158,7 @@
     statusTextEl.textContent = 'Menghubungkan ke database...';
 
     unsubSnapshot = onSnapshot(q, (snapshot) => {
-      daftarBarang = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      daftarBarang = urutAbjad(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
       statusEl.className = 'sync-indicator ok';
       statusTextEl.textContent = 'Sinkron otomatis aktif';
       document.getElementById('tabCountDaftar').textContent = daftarBarang.length;
@@ -2332,8 +2375,8 @@
   function updateFormPreview() {
     const nama = inputNamaEl.value.trim() || 'Nama Produk';
     const kode = inputKodeEl.value.trim() || 'TANPA-KODE';
-    const harga = inputHargaEl.value.trim();
-    const modal = inputModalEl.value.trim();
+    const harga = parseRibuan(inputHargaEl.value);
+    const modal = parseRibuan(inputModalEl.value);
     const satuan = inputSatuanEl.value;
     const kat = inputKategoriEl.value;
     const stok = inputStokEl.value.trim();
@@ -2341,7 +2384,7 @@
 
     document.getElementById('prevNama').textContent = nama;
     document.getElementById('prevKode').textContent = kode;
-    document.getElementById('prevHarga').textContent = formatRupiah(harga || 0) + ' / ' + satuan;
+    document.getElementById('prevHarga').textContent = formatRupiah(harga === '' ? 0 : harga) + ' / ' + satuan;
     document.getElementById('prevCatatan').textContent = cat || 'Belum ada catatan produk.';
 
     const prevBadges = document.getElementById('prevBadges');
@@ -2376,6 +2419,9 @@
   [inputSatuanEl, inputKategoriEl].forEach(el => {
     el.addEventListener('change', updateFormPreview);
   });
+  [inputHargaEl, inputModalEl, document.getElementById('kasirBayar'), document.getElementById('manualHarga')].forEach(el => {
+    if (el) pasangFormatRibuan(el);
+  });
   updateFormPreview();
 
   // Mode Tambah / Edit
@@ -2392,7 +2438,7 @@
 
     editBannerEl.classList.remove('show');
     judulFormEl.textContent = 'Tambah Produk Baru';
-    btnSimpanEl.textContent = 'Simpan ke Cloud';
+    btnSimpanEl.textContent = 'Simpan';
     tabLabelTambah.textContent = 'Tambah';
     updateFormPreview();
   }
@@ -2401,8 +2447,8 @@
     editingId = barang.id;
     inputKodeEl.value = barang.kode && barang.kode !== 'TANPA-KODE' ? barang.kode : '';
     inputNamaEl.value = barang.nama || '';
-    inputHargaEl.value = barang.harga ?? '';
-    inputModalEl.value = barang.hargaModal !== undefined && barang.hargaModal !== null ? barang.hargaModal : '';
+    inputHargaEl.value = barang.harga !== undefined && barang.harga !== null ? formatTitik(barang.harga) : '';
+    inputModalEl.value = barang.hargaModal !== undefined && barang.hargaModal !== null ? formatTitik(barang.hargaModal) : '';
     inputStokEl.value = barang.stok !== undefined && barang.stok !== null ? barang.stok : '';
     inputSatuanEl.value = barang.satuan || 'Pcs';
     inputKategoriEl.value = barang.kategori || 'Lainnya';
@@ -2433,15 +2479,59 @@
     tampilToast('Edit dibatalkan.');
   });
 
+  // Modal Duplikat Barcode
+  const modalDuplikatEl = document.getElementById('modalDuplikat');
+  const dupTeksEl = document.getElementById('dupTeks');
+  let dupTargetBarang = null;
+  let dupPendingData = null;
+
+  function tutupModalDuplikat() {
+    modalDuplikatEl.classList.remove('open');
+    dupTargetBarang = null;
+    dupPendingData = null;
+  }
+
+  document.getElementById('btnDupBatal').addEventListener('click', () => {
+    tutupModalDuplikat();
+    inputKodeEl.focus();
+  });
+
+  document.getElementById('btnDupMuat').addEventListener('click', () => {
+    const target = dupTargetBarang;
+    tutupModalDuplikat();
+    if (target) mulaiEditBarang(target);
+  });
+
+  document.getElementById('btnDupPerbarui').addEventListener('click', async () => {
+    const target = dupTargetBarang;
+    const payload = dupPendingData;
+    tutupModalDuplikat();
+    if (!target || !payload) return;
+    btnSimpanEl.disabled = true;
+    try {
+      await updateDoc(doc(db, "barang_warung", target.id), payload);
+      tampilToast('Data produk berhasil diperbarui.', 'success');
+      resetForm();
+    } catch (e) {
+      tampilToast('Gagal memperbarui: ' + e.message, 'error');
+    } finally {
+      btnSimpanEl.disabled = false;
+    }
+  });
+
+  modalDuplikatEl.addEventListener('click', (e) => {
+    if (e.target === modalDuplikatEl) tutupModalDuplikat();
+  });
+
   // Simpan ke Firestore
   btnSimpanEl.addEventListener('click', async () => {
     const kode = inputKodeEl.value.trim();
     const nama = inputNamaEl.value.trim();
-    const hargaStr = inputHargaEl.value.trim();
-    const modalStr = inputModalEl.value.trim();
+    const hargaVal = parseRibuan(inputHargaEl.value);
+    const modalVal = parseRibuan(inputModalEl.value);
     const stokStr = inputStokEl.value.trim();
 
-    if (!nama || hargaStr === '' || Number(hargaStr) < 0) {
+    if (!nama || hargaVal === '' || hargaVal < 0) {
       tampilToast('Nama produk dan harga jual wajib diisi.', 'error');
       return;
     }
@@ -2449,8 +2539,8 @@
     const dataBarang = {
       kode: kode || 'TANPA-KODE',
       nama,
-      harga: Number(hargaStr),
-      hargaModal: modalStr === '' ? null : Number(modalStr),
+      harga: Number(hargaVal),
+      hargaModal: modalVal === '' ? null : Number(modalVal),
       stok: stokStr === '' ? null : Number(stokStr),
       satuan: inputSatuanEl.value,
       kategori: inputKategoriEl.value,
@@ -2462,6 +2552,14 @@
       ? daftarBarang.find(b => b.kode === kode)
       : null;
 
+    if (barangKodeSama) {
+      dupTargetBarang = barangKodeSama;
+      dupPendingData = dataBarang;
+      dupTeksEl.textContent = `Barcode ${kode} sudah dipakai oleh "${barangKodeSama.nama}" (${formatRupiah(barangKodeSama.harga)}). Pilih tindakan yang diinginkan:`;
+      modalDuplikatEl.classList.add('open');
+      return;
+    }
+
     btnSimpanEl.disabled = true;
 
     try {
@@ -2470,13 +2568,9 @@
         tampilToast('Perubahan produk tersimpan.', 'success');
         resetForm();
         pindahTab('daftar');
-      } else if (barangKodeSama) {
-        await updateDoc(doc(db, "barang_warung", barangKodeSama.id), dataBarang);
-        tampilToast('Barcode sudah ada, data diperbarui.', 'success');
-        resetForm();
       } else {
         await addDoc(barangCol, dataBarang);
-        tampilToast('Produk baru tersimpan ke cloud.', 'success');
+        tampilToast('Produk baru berhasil disimpan.', 'success');
         resetForm();
       }
     } catch (e) {
@@ -2813,8 +2907,20 @@
           updateFormPreview();
           const barangAda = daftarBarang.find(b => b.kode === decodedText);
           if (barangAda && !editingId) {
-            tampilToast('Barcode sudah terdaftar, data dimuat untuk diedit.', 'success');
-            mulaiEditBarang(barangAda);
+            dupTargetBarang = barangAda;
+            dupPendingData = {
+              kode: decodedText,
+              nama: barangAda.nama,
+              harga: barangAda.harga,
+              hargaModal: barangAda.hargaModal ?? null,
+              stok: barangAda.stok ?? null,
+              satuan: barangAda.satuan || 'Pcs',
+              kategori: barangAda.kategori || 'Lainnya',
+              catatan: barangAda.catatan || '',
+              waktu: Date.now()
+            };
+            dupTeksEl.textContent = `Barcode ${decodedText} sudah dipakai oleh "${barangAda.nama}" (${formatRupiah(barangAda.harga)}). Mau muat data lama untuk diedit?`;
+            modalDuplikatEl.classList.add('open');
           } else {
             tampilToast('Barcode terbaca: ' + decodedText, 'success');
             inputNamaEl.focus();
@@ -3065,14 +3171,14 @@
 
   function updateKembalian() {
     const total = hitungTotalKeranjang();
-    const bayarStr = kasirBayarEl.value.trim();
-    if (total === 0 || bayarStr === '') {
+    const bayarVal = parseRibuan(kasirBayarEl.value);
+    if (total === 0 || bayarVal === '') {
       kasirKembalianBoxEl.className = 'change-box';
       kasirKembalianLblEl.textContent = 'Kembalian';
       kasirKembalianValEl.textContent = 'Rp 0';
       return;
     }
-    const selisih = Number(bayarStr) - total;
+    const selisih = Number(bayarVal) - total;
     if (selisih < 0) {
       kasirKembalianBoxEl.className = 'change-box kurang';
       kasirKembalianLblEl.textContent = 'Kurang';
@@ -3181,7 +3287,8 @@
         )
       : daftarBarang;
 
-    list.slice(0, 8).forEach((barang) => {
+    const shown = keyword ? list : list.slice(0, 12);
+    shown.forEach((barang) => {
       const li = document.createElement('li');
       const left = document.createElement('div');
       const n = document.createElement('div');
@@ -3228,7 +3335,7 @@
     if (!chip) return;
     const mode = chip.getAttribute('data-cash');
     const total = hitungTotalKeranjang();
-    kasirBayarEl.value = mode === 'pas' ? total : Number(mode);
+    kasirBayarEl.value = formatTitik(mode === 'pas' ? total : Number(mode));
     updateKembalian();
   });
 
@@ -3246,9 +3353,9 @@
 
   document.getElementById('btnTambahManual').addEventListener('click', () => {
     const nama = document.getElementById('manualNama').value.trim();
-    const hargaStr = document.getElementById('manualHarga').value.trim();
+    const hargaVal = parseRibuan(document.getElementById('manualHarga').value);
     const qtyVal = Math.max(1, Number(document.getElementById('manualQty').value || 1));
-    if (!nama || hargaStr === '' || Number(hargaStr) < 0) {
+    if (!nama || hargaVal === '' || hargaVal < 0) {
       tampilToast('Isi nama item dan harga manual dengan benar.', 'error');
       return;
     }
@@ -3256,7 +3363,7 @@
       id: 'manual-' + Date.now(),
       kode: 'MANUAL',
       nama,
-      harga: Number(hargaStr),
+      harga: Number(hargaVal),
       satuan: 'Pcs',
       qty: qtyVal,
       manual: true
@@ -3331,8 +3438,8 @@
       return;
     }
     const total = hitungTotalKeranjang();
-    const bayarStr = kasirBayarEl.value.trim();
-    const bayar = bayarStr === '' ? total : Number(bayarStr);
+    const bayarVal = parseRibuan(kasirBayarEl.value);
+    const bayar = bayarVal === '' ? total : Number(bayarVal);
     if (bayar < total) {
       tampilToast('Uang diterima masih kurang dari total belanja.', 'error');
       return;
