@@ -1602,6 +1602,11 @@
         </div>
 
         <div class="field">
+          <label for="kasirCustomer">Nama Customer <span class="opt">(opsional)</span></label>
+          <input type="text" id="kasirCustomer" placeholder="Contoh: Bu Ani (kosongkan jika umum)">
+        </div>
+
+        <div class="field">
           <label for="kasirBayar">Uang Diterima (Rp)</label>
           <input class="mono" type="text" id="kasirBayar" inputmode="numeric" autocomplete="off" placeholder="Masukkan nominal uang">
         </div>
@@ -1620,7 +1625,7 @@
 
         <label class="check-row">
           <input type="checkbox" id="chkKurangiStok" checked>
-          <span>Otomatis kurangi stok produk &amp; simpan riwayat ke cloud</span>
+          <span>Otomatis kurangi stok produk (riwayat &amp; omzet selalu tersimpan)</span>
         </label>
 
         <button class="btn btn-primary" id="btnSelesaiBayar" type="button">Selesaikan Transaksi</button>
@@ -1630,13 +1635,17 @@
     <div class="panel" style="margin-top:16px;">
       <div class="panel-head">
         <div>
-          <h2 class="panel-title">Transaksi Hari Ini</h2>
-          <p class="panel-sub">Ketuk transaksi untuk melihat ulang atau menyalin struk.</p>
+          <h2 class="panel-title">Riwayat &amp; Omzet</h2>
+          <p class="panel-sub">Tersimpan otomatis di Firestore. Ketuk untuk lihat struk.</p>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button class="chip active" id="btnTxToday" type="button">Hari Ini</button>
+          <button class="chip" id="btnTxAll" type="button">Semua</button>
         </div>
       </div>
       <div class="today-stats">
         <div class="stat-card">
-          <div class="k">Omzet Hari Ini</div>
+          <div class="k" id="todayOmzetLbl">Omzet Hari Ini</div>
           <div class="v" id="todayOmzet">Rp 0</div>
         </div>
         <div class="stat-card">
@@ -3132,7 +3141,9 @@
   const kasirQuickResultsEl = document.getElementById('kasirQuickResults');
   const cartListEl = document.getElementById('cartList');
   const kasirTotalEl = document.getElementById('kasirTotal');
+  const kasirCustomerEl = document.getElementById('kasirCustomer');
   const kasirBayarEl = document.getElementById('kasirBayar');
+  let txFilterMode = 'today';
   const kasirKembalianBoxEl = document.getElementById('kasirKembalianBox');
   const kasirKembalianLblEl = document.getElementById('kasirKembalianLbl');
   const kasirKembalianValEl = document.getElementById('kasirKembalianVal');
@@ -3342,6 +3353,7 @@
   document.getElementById('btnKosongkanCart').addEventListener('click', () => {
     if (keranjang.length === 0) return;
     keranjang = [];
+    kasirCustomerEl.value = '';
     kasirBayarEl.value = '';
     renderKeranjang();
     tampilToast('Keranjang dikosongkan.');
@@ -3380,9 +3392,12 @@
     const lines = [
       'KEDAI AE',
       '--------------------------------',
-      'Waktu : ' + formatWaktu(tx.waktu),
-      '--------------------------------'
+      'Waktu   : ' + formatWaktu(tx.waktu)
     ];
+    if (tx.customer && tx.customer !== 'Umum') {
+      lines.push('Pembeli : ' + tx.customer);
+    }
+    lines.push('--------------------------------');
     (tx.items || []).forEach(it => {
       lines.push(`${it.nama}`);
       lines.push(`  ${it.qty} x ${formatRupiah(it.harga)} = ${formatRupiah(it.qty * it.harga)}`);
@@ -3445,8 +3460,10 @@
       return;
     }
     const kembalian = bayar - total;
+    const customerName = kasirCustomerEl.value.trim();
     const txData = {
       waktu: Date.now(),
+      customer: customerName || 'Umum',
       total,
       bayar,
       kembalian,
@@ -3463,8 +3480,8 @@
 
     btnSelesaiBayarEl.disabled = true;
     try {
+      await addDoc(txCol, txData);
       if (chkKurangiStokEl.checked) {
-        await addDoc(txCol, txData);
         for (const it of keranjang) {
           if (it.manual) continue;
           const barang = daftarBarang.find(b => b.id === it.id);
@@ -3475,6 +3492,7 @@
         }
       }
       keranjang = [];
+      kasirCustomerEl.value = '';
       kasirBayarEl.value = '';
       renderKeranjang();
       bukaModalStruk(txData);
@@ -3486,33 +3504,57 @@
     }
   });
 
+  const btnTxTodayEl = document.getElementById('btnTxToday');
+  const btnTxAllEl = document.getElementById('btnTxAll');
+
+  btnTxTodayEl.addEventListener('click', () => {
+    txFilterMode = 'today';
+    btnTxTodayEl.classList.add('active');
+    btnTxAllEl.classList.remove('active');
+    renderTodayTx();
+  });
+
+  btnTxAllEl.addEventListener('click', () => {
+    txFilterMode = 'all';
+    btnTxAllEl.classList.add('active');
+    btnTxTodayEl.classList.remove('active');
+    renderTodayTx();
+  });
+
   function renderTodayTx() {
     const startToday = new Date();
     startToday.setHours(0, 0, 0, 0);
     const todayTs = startToday.getTime();
-    const listToday = riwayatTx.filter(tx => Number(tx.waktu || 0) >= todayTs);
-    const omzet = listToday.reduce((sum, tx) => sum + Number(tx.total || 0), 0);
+    const listFiltered = txFilterMode === 'today'
+      ? riwayatTx.filter(tx => Number(tx.waktu || 0) >= todayTs)
+      : riwayatTx;
+    const omzet = listFiltered.reduce((sum, tx) => sum + Number(tx.total || 0), 0);
 
+    document.getElementById('todayOmzetLbl').textContent = txFilterMode === 'today' ? 'Omzet Hari Ini' : 'Total Omzet';
     document.getElementById('todayOmzet').textContent = formatRupiah(omzet);
-    document.getElementById('todayCount').textContent = String(listToday.length);
+    document.getElementById('todayCount').textContent = String(listFiltered.length);
 
     const wrap = document.getElementById('todayTxList');
     wrap.innerHTML = '';
-    if (listToday.length === 0) {
+    if (listFiltered.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty-catalog';
-      empty.textContent = 'Belum ada transaksi hari ini.';
+      empty.textContent = txFilterMode === 'today'
+        ? 'Belum ada transaksi hari ini.'
+        : 'Belum ada riwayat transaksi tersimpan.';
       wrap.appendChild(empty);
       return;
     }
 
-    listToday.forEach((tx) => {
+    listFiltered.forEach((tx) => {
       const row = document.createElement('div');
       row.className = 'tx-row';
       const left = document.createElement('div');
       const title = document.createElement('div');
       title.className = 'row-name';
-      title.textContent = `${tx.jumlahItem || (tx.items ? tx.items.length : 0)} item`;
+      const jml = tx.jumlahItem || (tx.items ? tx.items.length : 0);
+      const cust = tx.customer && tx.customer !== 'Umum' ? tx.customer : 'Umum';
+      title.textContent = `${cust} • ${jml} item`;
       const meta = document.createElement('div');
       meta.className = 'tx-meta';
       meta.textContent = formatWaktu(tx.waktu);

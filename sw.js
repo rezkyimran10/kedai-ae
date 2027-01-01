@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kedai-ae-pwa-v5';
+const CACHE_NAME = 'kedai-ae-pwa-v6';
 const APP_SHELL = [
   './',
   './index.html',
